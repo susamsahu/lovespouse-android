@@ -38,17 +38,19 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         try {
+            // Keep CPU active even when screen turns off or app is minimized
             PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (powerManager != null) {
                 wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LoveSpouseAdvance:WakeLock");
                 wakeLock.setReferenceCounted(false);
-                wakeLock.acquire(10 * 60 * 60 * 1000L);
+                wakeLock.acquire(10 * 60 * 60 * 1000L); // 10 hour safe timeout
             }
         } catch (Throwable t) {
             Log.w(TAG, "WakeLock init warning: " + t.getMessage());
         }
 
         try {
+            // Notch cutout support for Android 9+ (Pie, API 28)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 WindowManager.LayoutParams lp = getWindow().getAttributes();
                 lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
@@ -59,6 +61,7 @@ public class MainActivity extends Activity {
         }
 
         try {
+            // Keep status bar and navigation bar solid pitch black
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
@@ -69,12 +72,15 @@ public class MainActivity extends Activity {
             Log.w(TAG, "Status bar color warning: " + t.getMessage());
         }
 
+        // Initialize BLE manager safely
         bleManager = new LoveSpouseBleManager(this);
 
+        // Initialize WebView
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
         setContentView(webView);
 
+        // Apply sticky immersive fullscreen
         applyFullScreenImmersive();
 
         WebSettings settings = webView.getSettings();
@@ -87,6 +93,7 @@ public class MainActivity extends Activity {
         settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
+        // Automatically grant WebView WebRTC permissions for camera & audio
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
@@ -112,10 +119,15 @@ public class MainActivity extends Activity {
             public boolean isBleSupported() {
                 return true;
             }
+            @JavascriptInterface
+            public void requestAllPermissions() {
+                runOnUiThread(() -> checkAndRequestMandatoryPermissions());
+            }
         }, "AndroidBLE");
 
         webView.loadUrl("file:///android_asset/lovespouse_controller.html");
 
+        // Enforce mandatory app permissions on launch
         checkAndRequestMandatoryPermissions();
     }
 
@@ -145,14 +157,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Keep WebView, WebRTC, and timers active even when minimized or screen turned off
     @Override
     protected void onPause() {
         super.onPause();
+        // Do NOT call webView.onPause() so WebRTC & BLE remain active in background
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        // Do NOT stop timers or pause webview
     }
 
     @Override
@@ -173,6 +188,7 @@ public class MainActivity extends Activity {
         try {
             List<String> needed = new ArrayList<>();
 
+            // Mandatory Camera & Microphone permissions
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.CAMERA);
             }
@@ -180,6 +196,7 @@ public class MainActivity extends Activity {
                 needed.add(Manifest.permission.RECORD_AUDIO);
             }
 
+            // Mandatory Bluetooth permissions for BLE broadcasting
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
                     needed.add(Manifest.permission.BLUETOOTH_ADVERTISE);
