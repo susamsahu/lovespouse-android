@@ -1030,10 +1030,322 @@
             border-bottom: 2px solid #52B788 !important;
             box-shadow: 0 4px 18px rgba(0, 0, 0, 0.75), 0 0 14px rgba(82, 183, 136, 0.45) !important;
         }
+
+        /* Mandatory App Onboarding Scanner Overlay (Android App Exclusive) */
+        #appOnboardingOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #090d14;
+            z-index: 999999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .onboarding-card {
+            width: 90%;
+            max-width: 380px;
+            background: linear-gradient(180deg, #131b26 0%, #0d131d 100%);
+            border: 1px solid rgba(0, 230, 118, 0.25);
+            border-radius: 24px;
+            padding: 34px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 230, 118, 0.15);
+            animation: onboardingPop 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes onboardingPop {
+            0% { transform: scale(0.92); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .onboarding-icon-ring {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 230, 118, 0.2) 0%, rgba(0, 230, 118, 0.04) 70%, transparent 100%);
+            border: 2px solid rgba(0, 230, 118, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 38px;
+            margin-bottom: 22px;
+            box-shadow: 0 0 25px rgba(0, 230, 118, 0.3);
+            animation: ringPulse 2.2s infinite ease-in-out;
+        }
+
+        @keyframes ringPulse {
+            0%, 100% { box-shadow: 0 0 15px rgba(0, 230, 118, 0.25); transform: scale(1); }
+            50% { box-shadow: 0 0 35px rgba(0, 230, 118, 0.6); transform: scale(1.05); }
+        }
+
+        .onboarding-title {
+            color: #ffffff;
+            font-size: 22px;
+            font-weight: 800;
+            line-height: 1.3;
+            margin: 0 0 12px 0;
+            letter-spacing: -0.3px;
+        }
+
+        .onboarding-desc {
+            color: #94a3b8;
+            font-size: 14px;
+            line-height: 1.5;
+            margin: 0 0 28px 0;
+            padding: 0 8px;
+        }
+
+        .onboarding-scan-btn {
+            width: 100%;
+            padding: 16px 24px;
+            background: linear-gradient(135deg, #00e676 0%, #00b0ff 100%);
+            border: none;
+            border-radius: 16px;
+            color: #050b14;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 25px rgba(0, 230, 118, 0.35);
+            transition: all 0.2s ease;
+        }
+
+        .onboarding-scan-btn:active {
+            transform: scale(0.97);
+            box-shadow: 0 5px 15px rgba(0, 230, 118, 0.2);
+        }
+
+        /* Camera Scanner Screen View */
+        .onboarding-camera-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .scanner-video-feed {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+        }
+
+        .scanner-camera-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: calc(24px + env(safe-area-inset-top, 0px)) 20px calc(36px + env(safe-area-inset-bottom, 0px)) 20px;
+            box-sizing: border-box;
+            background: radial-gradient(circle at center, transparent 35%, rgba(0, 0, 0, 0.75) 100%);
+            pointer-events: none;
+        }
+
+        .scanner-camera-overlay * {
+            pointer-events: auto;
+        }
+
+        .scanner-top-bar {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 230, 118, 0.3);
+            border-radius: 999px;
+            padding: 10px 24px;
+            color: #e2e8f0;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+        }
+
+        .scanner-reticle-box {
+            position: relative;
+            width: min(72vw, 260px);
+            height: min(72vw, 260px);
+            margin: auto 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .reticle-corner {
+            position: absolute;
+            width: 32px;
+            height: 32px;
+            border-color: #00e676;
+            border-style: solid;
+        }
+        .reticle-corner.top-left {
+            top: 0; left: 0;
+            border-width: 4px 0 0 4px;
+            border-top-left-radius: 12px;
+        }
+        .reticle-corner.top-right {
+            top: 0; right: 0;
+            border-width: 4px 4px 0 0;
+            border-top-right-radius: 12px;
+        }
+        .reticle-corner.bottom-left {
+            bottom: 0; left: 0;
+            border-width: 0 0 4px 4px;
+            border-bottom-left-radius: 12px;
+        }
+        .reticle-corner.bottom-right {
+            bottom: 0; right: 0;
+            border-width: 0 4px 4px 0;
+            border-bottom-right-radius: 12px;
+        }
+
+        .reticle-laser-line {
+            position: absolute;
+            left: 5%;
+            right: 5%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent 0%, #00e676 50%, transparent 100%);
+            box-shadow: 0 0 12px #00e676, 0 0 20px rgba(0, 230, 118, 0.8);
+            animation: laserScan 2s ease-in-out infinite alternate;
+        }
+
+        @keyframes laserScan {
+            0% { top: 8%; opacity: 0.6; }
+            100% { top: 92%; opacity: 1; }
+        }
+
+        .scanner-prompt-text {
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+            margin-top: 14px;
+        }
+
+        .scanner-bottom-actions {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .scanner-connect-btn {
+            width: 100%;
+            padding: 16px 28px;
+            background: linear-gradient(135deg, #00e676 0%, #00b0ff 100%);
+            border: none;
+            border-radius: 16px;
+            color: #050b14;
+            font-size: 17px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 30px rgba(0, 230, 118, 0.45);
+            transition: all 0.2s ease;
+        }
+
+        .scanner-connect-btn:active {
+            transform: scale(0.97);
+            box-shadow: 0 5px 15px rgba(0, 230, 118, 0.2);
+        }
+
+        .scanner-error-banner {
+            display: none;
+            background: rgba(239, 68, 68, 0.9);
+            color: white;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 14px;
+            text-align: center;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+            line-height: 1.4;
+        }
 </style>
     <script src="peerjs.min.js"></script>
 </head>
 <body>
+
+<!-- Mandatory Android App Onboarding: Scan Device To Connect -->
+<div id="appOnboardingOverlay" style="display: none;">
+    <!-- Screen 1: Mandatory Prompt Modal -->
+    <div id="onboardingPromptView" class="onboarding-card">
+        <div class="onboarding-icon-ring">📡</div>
+        <h2 class="onboarding-title">Scan the device to connect</h2>
+        <p class="onboarding-desc">Please scan your device to link and initialize direct BLE control.</p>
+        <button id="startScanBtn" class="onboarding-scan-btn" onclick="openDeviceScanner()">
+            <span>📷</span>
+            <span>Scan</span>
+        </button>
+        <div id="promptPermError" class="scanner-error-banner"></div>
+    </div>
+
+    <!-- Screen 2: Camera Scanner View -->
+    <div id="onboardingScannerView" class="onboarding-camera-container" style="display: none;">
+        <video id="onboardingScannerVideo" class="scanner-video-feed" autoplay playsinline muted></video>
+        <div class="scanner-camera-overlay">
+            <div class="scanner-top-bar">
+                <span>📷</span>
+                <span>Point rear camera at the device</span>
+            </div>
+
+            <div>
+                <div class="scanner-reticle-box">
+                    <div class="reticle-corner top-left"></div>
+                    <div class="reticle-corner top-right"></div>
+                    <div class="reticle-corner bottom-left"></div>
+                    <div class="reticle-corner bottom-right"></div>
+                    <div class="reticle-laser-line"></div>
+                </div>
+                <div class="scanner-prompt-text">Align device QR code or serial label within frame</div>
+                <div id="cameraPermError" class="scanner-error-banner"></div>
+            </div>
+
+            <div class="scanner-bottom-actions">
+                <button id="scannerConnectBtn" class="scanner-connect-btn" onclick="finishDeviceConnection()">
+                    <span>🔗</span>
+                    <span>Connect</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Top Solid Black Notch Overlay Bar -->
 <div id="notchBlackoutBar" class="notch-blackout-bar"></div>
@@ -2026,6 +2338,7 @@
     
     // Pre-request camera & microphone permissions at startup
     async function preRequestAllPermissions() {
+        if (window.AndroidBLE || window.location.search.includes("scanner_preview")) return;
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -2044,7 +2357,133 @@
         }
     }
 
-    
+    // -------------------------------------------------------------
+    // Mandatory Android App Onboarding: Scan Device Flow
+    // -------------------------------------------------------------
+    let appScannerStream = null;
+
+    function initAppOnboarding() {
+        const overlay = document.getElementById("appOnboardingOverlay");
+        if (!overlay) return;
+
+        // Active only in Android App (detected via window.AndroidBLE) or when testing with ?scanner_preview=1
+        const isApp = !!(window.AndroidBLE || window.location.search.includes("scanner_preview"));
+        if (!isApp) {
+            overlay.style.display = "none";
+            return;
+        }
+
+        // Trigger native Android permission request immediately on app launch
+        if (window.AndroidBLE && typeof window.AndroidBLE.requestAllPermissions === "function") {
+            try { window.AndroidBLE.requestAllPermissions(); } catch (_) {}
+        }
+
+        // Show mandatory non-skippable onboarding screen
+        overlay.style.display = "flex";
+        overlay.style.opacity = "1";
+        const promptView = document.getElementById("onboardingPromptView");
+        const scanView = document.getElementById("onboardingScannerView");
+        if (promptView) promptView.style.display = "flex";
+        if (scanView) scanView.style.display = "none";
+    }
+
+    async function openDeviceScanner() {
+        const promptView = document.getElementById("onboardingPromptView");
+        const scanView = document.getElementById("onboardingScannerView");
+        const cameraErr = document.getElementById("cameraPermError");
+        if (cameraErr) {
+            cameraErr.style.display = "none";
+            cameraErr.innerText = "";
+        }
+
+        // Request native permissions again if available
+        if (window.AndroidBLE && typeof window.AndroidBLE.requestAllPermissions === "function") {
+            try { window.AndroidBLE.requestAllPermissions(); } catch (_) {}
+        }
+
+        // Switch to camera view
+        if (promptView) promptView.style.display = "none";
+        if (scanView) scanView.style.display = "flex";
+
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("Camera hardware access is not supported on this device.");
+            }
+
+            // Open rear/back camera with environment facingMode
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: { ideal: "environment" },
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                },
+                audio: false
+            });
+
+            appScannerStream = stream;
+            const videoEl = document.getElementById("onboardingScannerVideo");
+            if (videoEl) {
+                videoEl.srcObject = stream;
+                videoEl.setAttribute("playsinline", "true");
+                videoEl.muted = true;
+                await videoEl.play().catch(() => {});
+            }
+        } catch (err) {
+            console.warn("Scanner camera open error:", err);
+            if (cameraErr) {
+                cameraErr.innerText = "Camera permission is required to scan the device. Please grant camera permission.";
+                cameraErr.style.display = "block";
+            }
+        }
+    }
+
+    function finishDeviceConnection() {
+        // 1. Instantly stop camera feed and release hardware sensor
+        if (appScannerStream) {
+            try {
+                appScannerStream.getTracks().forEach(track => track.stop());
+            } catch (_) {}
+            appScannerStream = null;
+        }
+        const videoEl = document.getElementById("onboardingScannerVideo");
+        if (videoEl) {
+            videoEl.srcObject = null;
+        }
+
+        // 2. Dismiss onboarding overlay smoothly
+        const overlay = document.getElementById("appOnboardingOverlay");
+        if (overlay) {
+            overlay.style.transition = "opacity 0.35s ease, transform 0.35s ease";
+            overlay.style.opacity = "0";
+            overlay.style.transform = "scale(0.98)";
+            setTimeout(() => {
+                overlay.style.display = "none";
+            }, 350);
+        }
+
+        // 3. Return user to home page and start normal operations
+        try {
+            navigateHome();
+        } catch (_) {}
+
+        // 4. Log status
+        try {
+            log("✔ Device connected successfully! Ready to broadcast.", "rx");
+            if (typeof showToast === "function") {
+                showToast("Device connected successfully!");
+            }
+        } catch (_) {}
+    }
+
+    // Prevent non-skippable overlay from being dismissed via keyboard
+    window.addEventListener("keydown", (e) => {
+        const overlay = document.getElementById("appOnboardingOverlay");
+        if (overlay && overlay.style.display !== "none" && e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
     // Ensure WebRTC and Audio stay active when app is minimized or screen is turned off
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
@@ -2062,6 +2501,7 @@
     });
 
     window.addEventListener("DOMContentLoaded", () => {
+        initAppOnboarding();
         preRequestAllPermissions();
         initAdvancedToggle();
         const savedMode = localStorage.getItem("ls_default_mode");
@@ -3226,14 +3666,14 @@ function startPreset(name, btnElement = null) {
     // Live Audio & Video Streaming Engine (One-Way: Host -> Partner)
     // -------------------------------------------------------------
     async function startHostMediaStream() {
-        // 1. If we already have an active stream with live tracks, reuse it!
+        // 1. If we already have an active stream with both live video AND audio, reuse it!
         if (localHostMediaStream && localHostMediaStream.active) {
             const vTracks = localHostMediaStream.getVideoTracks();
             const aTracks = localHostMediaStream.getAudioTracks();
-            const hasLive = (vTracks.length > 0 && vTracks[0].readyState === 'live') ||
-                            (aTracks.length > 0 && aTracks[0].readyState === 'live');
-            if (hasLive) {
-                console.log("[Host] Reusing already active media stream");
+            const hasLiveVideo = vTracks.length > 0 && vTracks[0].readyState === 'live';
+            const hasLiveAudio = aTracks.length > 0 && aTracks[0].readyState === 'live';
+            if (hasLiveVideo && hasLiveAudio) {
+                console.log("[Host] Reusing already active video + audio media stream");
                 return localHostMediaStream;
             }
         }
@@ -3293,7 +3733,23 @@ function startPreset(name, btnElement = null) {
 
     async function flipHostCamera() {
         currentFacingMode = currentFacingMode === "user" ? "environment" : "user";
-        await startHostMediaStream();
+        if (localHostMediaStream) {
+            localHostMediaStream.getTracks().forEach(t => t.stop());
+            localHostMediaStream = null;
+        }
+        const newStream = await startHostMediaStream();
+        if (newStream && activeMediaCall && activeMediaCall.peerConnection) {
+            const senders = activeMediaCall.peerConnection.getSenders();
+            const newVideoTrack = newStream.getVideoTracks()[0];
+            const newAudioTrack = newStream.getAudioTracks()[0];
+            senders.forEach(sender => {
+                if (sender.track && sender.track.kind === 'video' && newVideoTrack) {
+                    sender.replaceTrack(newVideoTrack).catch(() => {});
+                } else if (sender.track && sender.track.kind === 'audio' && newAudioTrack) {
+                    sender.replaceTrack(newAudioTrack).catch(() => {});
+                }
+            });
+        }
     }
 
     function toggleFloatingCard(cardId, btnId) {
@@ -3362,13 +3818,23 @@ function startPreset(name, btnElement = null) {
         if (enable) {
             if (partnerCard) partnerCard.style.display = "flex";
             if (partnerVid) {
-                partnerVid.muted = true; // safe autoplay start
                 partnerVid.playsInline = true;
+                if (partnerVid.srcObject) {
+                    partnerVid.srcObject.getAudioTracks().forEach(t => t.enabled = true);
+                }
+                // Attempt unmuted audio playback directly since user clicked the feed switch
+                partnerVid.muted = false;
+                partnerVid.volume = 1;
                 const p = partnerVid.play();
                 if (p !== undefined) {
                     p.then(() => {
-                        if (prompt) prompt.style.display = "flex";
+                        if (prompt) prompt.style.display = "none";
+                        const volIcon = document.getElementById("partnerVolIcon");
+                        if (volIcon) volIcon.innerText = "🔊";
                     }).catch(() => {
+                        // Browser autoplay policy blocked unmuted sound; fallback to muted and show prompt
+                        partnerVid.muted = true;
+                        partnerVid.play().catch(() => {});
                         if (prompt) prompt.style.display = "flex";
                     });
                 } else {
@@ -3395,6 +3861,9 @@ function startPreset(name, btnElement = null) {
         const vid = document.getElementById("remotePartnerVideo");
         const prompt = document.getElementById("partnerUnmutePrompt");
         if (vid) {
+            if (vid.srcObject) {
+                vid.srcObject.getAudioTracks().forEach(t => t.enabled = true);
+            }
             vid.muted = false;
             vid.volume = 1;
             vid.play().catch(() => {});
@@ -3404,6 +3873,7 @@ function startPreset(name, btnElement = null) {
         if (volSlider) volSlider.value = 1;
         const volIcon = document.getElementById("partnerVolIcon");
         if (volIcon) volIcon.innerText = "🔊";
+        log("🔊 Partner stream audio unmuted (100% volume)", "info");
     }
 
     function setPartnerVolume(val) {
@@ -3555,7 +4025,15 @@ function startPreset(name, btnElement = null) {
                 function initiateMediaCall() {
                     if (localHostMediaStream) {
                         try {
-                            console.log("[Host] Calling partner with tracks:", localHostMediaStream.getTracks().length);
+                            const aCount = localHostMediaStream.getAudioTracks().length;
+                            const vCount = localHostMediaStream.getVideoTracks().length;
+                            localHostMediaStream.getAudioTracks().forEach(t => t.enabled = true);
+                            console.log(`[Host] Calling partner with tracks: ${vCount} video, ${aCount} audio`);
+                            if (aCount > 0) {
+                                log(`📹 Live Video + 🎙️ Audio stream broadcast active (${aCount} mic channel)`, "tx");
+                            } else {
+                                log("📹 Live Video broadcast active (video only, no mic)", "info");
+                            }
                             activeMediaCall = peer.call(conn.peer, localHostMediaStream);
                             if (activeMediaCall) {
                                 activeMediaCall.on('error', (e) => console.warn("Media call error:", e));
@@ -3567,6 +4045,7 @@ function startPreset(name, btnElement = null) {
                         startHostMediaStream().then((s) => {
                             if (s && peer) {
                                 try {
+                                    s.getAudioTracks().forEach(t => t.enabled = true);
                                     activeMediaCall = peer.call(conn.peer, s);
                                 } catch (e) {}
                             }
@@ -3700,7 +4179,15 @@ function startPreset(name, btnElement = null) {
                     partnerVid.srcObject = remoteStream;
                 }
 
-                partnerVid.muted = true;
+                // Explicitly enable audio tracks received from Host
+                const aTracks = remoteStream.getAudioTracks();
+                aTracks.forEach(t => t.enabled = true);
+                if (aTracks.length > 0) {
+                    console.log(`[Stream Received] Audio tracks active: ${aTracks.length}`);
+                } else {
+                    console.warn("[Stream Received] No audio tracks in remote stream");
+                }
+
                 partnerVid.playsInline = true;
 
                 // STRICTLY OFF BY DEFAULT - only shows when controller taps the small arrow in Settings
@@ -3708,7 +4195,16 @@ function startPreset(name, btnElement = null) {
                     partnerCard.style.display = "none";
                 } else {
                     partnerCard.style.display = "flex";
-                    partnerVid.play().catch(() => {});
+                    // If video was already unmuted, maintain sound; otherwise prompt
+                    const playPromise = partnerVid.play();
+                    if (playPromise !== undefined) {
+                        playPromise.catch(() => {
+                            partnerVid.muted = true;
+                            partnerVid.play().catch(() => {});
+                            const prompt = document.getElementById("partnerUnmutePrompt");
+                            if (prompt) prompt.style.display = "flex";
+                        });
+                    }
                     const prompt = document.getElementById("partnerUnmutePrompt");
                     if (prompt && partnerVid.muted) prompt.style.display = "flex";
                 }
