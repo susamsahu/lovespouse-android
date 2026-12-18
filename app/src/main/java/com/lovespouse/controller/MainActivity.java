@@ -127,8 +127,24 @@ public class MainActivity extends Activity {
 
         webView.loadUrl("file:///android_asset/lovespouse_controller.html");
 
+        // Start Persistent Background Streaming & BLE Service
+        startOrUpdateBackgroundService();
+
         // Enforce mandatory app permissions on launch
         checkAndRequestMandatoryPermissions();
+    }
+
+    private void startOrUpdateBackgroundService() {
+        try {
+            Intent svcIntent = new Intent(this, BackgroundStreamService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svcIntent);
+            } else {
+                startService(svcIntent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Error starting BackgroundStreamService: " + t.getMessage());
+        }
     }
 
     private void applyFullScreenImmersive() {
@@ -155,6 +171,16 @@ public class MainActivity extends Activity {
         if (hasFocus) {
             applyFullScreenImmersive();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            if (webView != null) {
+                webView.resumeTimers();
+            }
+        } catch (Throwable ignored) {}
     }
 
     // Keep WebView, WebRTC, and timers active even when minimized or screen turned off
@@ -196,6 +222,13 @@ public class MainActivity extends Activity {
                 needed.add(Manifest.permission.RECORD_AUDIO);
             }
 
+            // Notification permission for background service (Android 13+)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    needed.add(Manifest.permission.POST_NOTIFICATIONS);
+                }
+            }
+
             // Mandatory Bluetooth permissions for BLE broadcasting
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) {
@@ -231,6 +264,8 @@ public class MainActivity extends Activity {
             }
 
             if (!allGranted) {
+                // Still update service for any permissions that were granted
+                startOrUpdateBackgroundService();
                 try {
                     new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                         .setTitle("Permissions Required")
@@ -248,6 +283,9 @@ public class MainActivity extends Activity {
                 } catch (Throwable t) {
                     Log.e(TAG, "Dialog show warning: " + t.getMessage());
                 }
+            } else {
+                // Upgrade foreground service now that camera, microphone, and Bluetooth permissions are granted
+                startOrUpdateBackgroundService();
             }
         }
     }
