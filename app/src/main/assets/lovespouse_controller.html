@@ -1333,7 +1333,7 @@
                     <div class="reticle-corner bottom-right"></div>
                     <div class="reticle-laser-line"></div>
                 </div>
-                <div class="scanner-prompt-text">Align device QR code or serial label within frame</div>
+                <div class="scanner-prompt-text">Align device or QR label within frame</div>
                 <div id="cameraPermError" class="scanner-error-banner"></div>
             </div>
 
@@ -1642,7 +1642,8 @@
         </div>
     </div>
     <div class="floating-video-body" style="position: relative; min-height: 180px; background: #000;">
-        <video id="remotePartnerVideo" autoplay muted playsinline webkit-playsinline style="width: 100%; height: auto; min-height: 180px; display: block; object-fit: cover; background: #000; cursor: pointer;" onclick="if(this.muted) unmutePartnerAudio();"></video>
+        <video id="remotePartnerVideo" autoplay muted playsinline webkit-playsinline style="width: 100%; height: auto; min-height: 180px; display: block; object-fit: cover; background: #000; cursor: pointer;" onclick="const a=document.getElementById('remotePartnerAudio'); if(a && (a.muted || a.paused)) unmutePartnerAudio();"></video>
+        <audio id="remotePartnerAudio" autoplay playsinline></audio>
         <div id="partnerUnmutePrompt" style="display: none; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: rgba(255, 64, 129, 0.95); border-radius: 20px; padding: 7px 16px; cursor: pointer; color: #fff; font-size: 0.82rem; font-weight: 700; text-align: center; z-index: 10; box-shadow: 0 4px 16px rgba(0,0,0,0.7); white-space: nowrap; align-items: center; gap: 6px; user-select: none;" onclick="unmutePartnerAudio()">
             <span>🔊 Tap to Turn On Sound</span>
         </div>
@@ -2488,14 +2489,50 @@
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             console.log("[App] Background / Screen off: preserving media streams and connections");
+            const partnerAudio = document.getElementById("remotePartnerAudio");
+            if (partnerAudio && partnerAudio.paused && partnerAudio.srcObject) {
+                partnerAudio.play().catch(() => {});
+            }
+            if (window.partnerAudioCtx && window.partnerAudioCtx.state === "suspended") {
+                window.partnerAudioCtx.resume().catch(() => {});
+            }
         } else {
-            console.log("[App] Foreground resumed");
+            console.log("[App] Foreground resumed: validating media health");
+            if (window.partnerAudioCtx && window.partnerAudioCtx.state === "suspended") {
+                window.partnerAudioCtx.resume().catch(() => {});
+            }
             if (typeof audioContext !== "undefined" && audioContext && audioContext.state === "suspended") {
                 audioContext.resume().catch(() => {});
+            }
+            const partnerAudio = document.getElementById("remotePartnerAudio");
+            if (partnerAudio && partnerAudio.srcObject && partnerAudio.paused) {
+                partnerAudio.play().catch(() => {});
             }
             const partnerVid = document.getElementById("remotePartnerVideo");
             if (partnerVid && typeof partnerFeedActive !== "undefined" && partnerFeedActive && partnerVid.paused) {
                 partnerVid.play().catch(() => {});
+            }
+
+            // For Host: If camera/microphone track was terminated by Android OS while minimized, refresh and replace track
+            if (localHostMediaStream) {
+                const vTracks = localHostMediaStream.getVideoTracks();
+                const aTracks = localHostMediaStream.getAudioTracks();
+                const vEnded = vTracks.length === 0 || vTracks[0].readyState === 'ended';
+                const aEnded = aTracks.length === 0 || aTracks[0].readyState === 'ended';
+                if (vEnded || aEnded) {
+                    console.log("[App] Media track ended in background, re-acquiring host media stream...");
+                    startHostMediaStream().then(newStream => {
+                        if (newStream && activeMediaCall && activeMediaCall.peerConnection) {
+                            const senders = activeMediaCall.peerConnection.getSenders();
+                            const nv = newStream.getVideoTracks()[0];
+                            const na = newStream.getAudioTracks()[0];
+                            senders.forEach(s => {
+                                if (s.track && s.track.kind === 'video' && nv) s.replaceTrack(nv).catch(()=>{});
+                                if (s.track && s.track.kind === 'audio' && na) s.replaceTrack(na).catch(()=>{});
+                            });
+                        }
+                    });
+                }
             }
         }
     });
@@ -3819,26 +3856,26 @@ function startPreset(name, btnElement = null) {
             if (partnerCard) partnerCard.style.display = "flex";
             if (partnerVid) {
                 partnerVid.playsInline = true;
-                if (partnerVid.srcObject) {
-                    partnerVid.srcObject.getAudioTracks().forEach(t => t.enabled = true);
+                // Keep video muted to prevent echo; dedicated remotePartnerAudio handles all sound
+                partnerVid.muted = true;
+                partnerVid.play().catch(() => {});
+            }
+            const partnerAudio = document.getElementById("remotePartnerAudio");
+            if (partnerAudio) {
+                if (partnerAudio.srcObject) {
+                    partnerAudio.srcObject.getAudioTracks().forEach(t => t.enabled = true);
                 }
-                // Attempt unmuted audio playback directly since user clicked the feed switch
-                partnerVid.muted = false;
-                partnerVid.volume = 1;
-                const p = partnerVid.play();
+                partnerAudio.muted = false;
+                partnerAudio.volume = 1;
+                const p = partnerAudio.play();
                 if (p !== undefined) {
                     p.then(() => {
                         if (prompt) prompt.style.display = "none";
                         const volIcon = document.getElementById("partnerVolIcon");
                         if (volIcon) volIcon.innerText = "🔊";
                     }).catch(() => {
-                        // Browser autoplay policy blocked unmuted sound; fallback to muted and show prompt
-                        partnerVid.muted = true;
-                        partnerVid.play().catch(() => {});
                         if (prompt) prompt.style.display = "flex";
                     });
-                } else {
-                    if (prompt) prompt.style.display = "flex";
                 }
             }
             if (partnerClientConn && (!partnerVid || !partnerVid.srcObject)) {
@@ -3846,9 +3883,7 @@ function startPreset(name, btnElement = null) {
             }
         } else {
             if (partnerCard) partnerCard.style.display = "none";
-            if (partnerVid) {
-                partnerVid.muted = true;
-            }
+            // Do NOT mute audio when hiding video feed - keep partner voice chat alive
             if (prompt) prompt.style.display = "none";
         }
     }
@@ -3859,14 +3894,20 @@ function startPreset(name, btnElement = null) {
 
     function unmutePartnerAudio() {
         const vid = document.getElementById("remotePartnerVideo");
+        const audio = document.getElementById("remotePartnerAudio");
         const prompt = document.getElementById("partnerUnmutePrompt");
         if (vid) {
-            if (vid.srcObject) {
-                vid.srcObject.getAudioTracks().forEach(t => t.enabled = true);
-            }
-            vid.muted = false;
-            vid.volume = 1;
+            // Video stays muted; audio element plays sound cleanly without echo
+            vid.muted = true;
             vid.play().catch(() => {});
+        }
+        if (audio) {
+            if (audio.srcObject) {
+                audio.srcObject.getAudioTracks().forEach(t => t.enabled = true);
+            }
+            audio.muted = false;
+            audio.volume = 1;
+            audio.play().catch(() => {});
         }
         if (prompt) prompt.style.display = "none";
         const volSlider = document.getElementById("partnerVolSlider");
@@ -3877,25 +3918,27 @@ function startPreset(name, btnElement = null) {
     }
 
     function setPartnerVolume(val) {
-        const vid = document.getElementById("remotePartnerVideo");
+        const audio = document.getElementById("remotePartnerAudio");
         const volIcon = document.getElementById("partnerVolIcon");
-        if (vid) {
-            vid.volume = parseFloat(val);
-            vid.muted = (parseFloat(val) === 0);
-            if (volIcon) volIcon.innerText = vid.muted ? "🔇" : (vid.volume > 0.5 ? "🔊" : "🔉");
+        const v = parseFloat(val);
+        if (audio) {
+            audio.volume = v;
+            audio.muted = (v === 0);
         }
+        if (volIcon) volIcon.innerText = (v === 0) ? "🔇" : (v > 0.5 ? "🔊" : "🔉");
     }
 
     function togglePartnerMute() {
-        const vid = document.getElementById("remotePartnerVideo");
+        const audio = document.getElementById("remotePartnerAudio");
         const volSlider = document.getElementById("partnerVolSlider");
         const volIcon = document.getElementById("partnerVolIcon");
-        if (!vid) return;
-        vid.muted = !vid.muted;
-        if (volIcon) volIcon.innerText = vid.muted ? "🔇" : "🔊";
-        if (volSlider && !vid.muted && parseFloat(volSlider.value) === 0) {
+        if (!audio) return;
+        const isMuted = !audio.muted;
+        audio.muted = isMuted;
+        if (volIcon) volIcon.innerText = isMuted ? "🔇" : "🔊";
+        if (volSlider && !isMuted && parseFloat(volSlider.value) === 0) {
             volSlider.value = 0.8;
-            vid.volume = 0.8;
+            audio.volume = 0.8;
         }
     }
 
@@ -4175,43 +4218,51 @@ function startPreset(name, btnElement = null) {
 
                 if (!partnerVid || !partnerCard) return;
 
+                // Enable all audio tracks received from Host
+                const aTracks = remoteStream.getAudioTracks();
+                aTracks.forEach(t => t.enabled = true);
+                console.log(`[Stream Received] Audio tracks active: ${aTracks.length}, Video tracks: ${remoteStream.getVideoTracks().length}`);
+
+                // 1. Dedicated Background-Safe Audio Player (Single clean audio output, active even when video is hidden)
+                const partnerAudio = document.getElementById("remotePartnerAudio");
+                if (partnerAudio) {
+                    if (partnerAudio.srcObject !== remoteStream) {
+                        partnerAudio.srcObject = remoteStream;
+                    }
+                    partnerAudio.muted = false;
+                    partnerAudio.volume = 1.0;
+                    const ap = partnerAudio.play();
+                    if (ap !== undefined) {
+                        ap.catch((e) => {
+                            console.log("[Audio] partnerAudio autoplay notice:", e);
+                            const prompt = document.getElementById("partnerUnmutePrompt");
+                            if (prompt && partnerFeedActive) prompt.style.display = "flex";
+                        });
+                    }
+                }
+
+                // 2. Attach to Video Element (kept muted so audio plays only once through remotePartnerAudio)
                 if (partnerVid.srcObject !== remoteStream) {
                     partnerVid.srcObject = remoteStream;
                 }
-
-                // Explicitly enable audio tracks received from Host
-                const aTracks = remoteStream.getAudioTracks();
-                aTracks.forEach(t => t.enabled = true);
-                if (aTracks.length > 0) {
-                    console.log(`[Stream Received] Audio tracks active: ${aTracks.length}`);
-                } else {
-                    console.warn("[Stream Received] No audio tracks in remote stream");
-                }
-
                 partnerVid.playsInline = true;
+                partnerVid.muted = true;
 
-                // STRICTLY OFF BY DEFAULT - only shows when controller taps the small arrow in Settings
+                // Display video feed only if user expanded it
                 if (!partnerFeedActive) {
                     partnerCard.style.display = "none";
                 } else {
                     partnerCard.style.display = "flex";
-                    // If video was already unmuted, maintain sound; otherwise prompt
-                    const playPromise = partnerVid.play();
-                    if (playPromise !== undefined) {
-                        playPromise.catch(() => {
-                            partnerVid.muted = true;
-                            partnerVid.play().catch(() => {});
-                            const prompt = document.getElementById("partnerUnmutePrompt");
-                            if (prompt) prompt.style.display = "flex";
-                        });
-                    }
-                    const prompt = document.getElementById("partnerUnmutePrompt");
-                    if (prompt && partnerVid.muted) prompt.style.display = "flex";
+                    partnerVid.play().catch(() => {});
                 }
 
                 remoteStream.onaddtrack = () => {
                     if (partnerVid.srcObject !== remoteStream) {
                         partnerVid.srcObject = remoteStream;
+                    }
+                    if (partnerAudio && partnerAudio.srcObject !== remoteStream) {
+                        partnerAudio.srcObject = remoteStream;
+                        partnerAudio.play().catch(() => {});
                     }
                     if (partnerFeedActive) {
                         partnerVid.play().catch(() => {});
