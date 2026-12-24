@@ -24,6 +24,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private static final String TAG = "LoveSpouseMainActivity";
@@ -31,6 +32,8 @@ public class MainActivity extends Activity {
     private WebView webView;
     private LoveSpouseBleManager bleManager;
     private PowerManager.WakeLock wakeLock;
+    private final AtomicBoolean camFrameBusy = new AtomicBoolean(false);
+    private final AtomicBoolean audioChunkBusy = new AtomicBoolean(false);
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -123,7 +126,92 @@ public class MainActivity extends Activity {
             public void requestAllPermissions() {
                 runOnUiThread(() -> checkAndRequestMandatoryPermissions());
             }
+            @JavascriptInterface
+            public boolean isNativeStreamSupported() {
+                return true;
+            }
+            @JavascriptInterface
+            public void startNativeStream(boolean frontCamera) {
+                sendStreamServiceAction(BackgroundStreamService.ACTION_START_STREAM, frontCamera);
+            }
+            @JavascriptInterface
+            public void stopNativeStream() {
+                sendStreamServiceAction(BackgroundStreamService.ACTION_STOP_STREAM, false);
+            }
+            @JavascriptInterface
+            public void switchNativeCamera(boolean frontCamera) {
+                sendStreamServiceAction(BackgroundStreamService.ACTION_SWITCH_CAMERA, frontCamera);
+            }
+            @JavascriptInterface
+            public boolean hasOverlayPermission() {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+                return Settings.canDrawOverlays(MainActivity.this);
+            }
+            @JavascriptInterface
+            public void requestOverlayAndBatteryPermissions() {
+                runOnUiThread(() -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(MainActivity.this)) {
+                            Intent intent = new Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:" + getPackageName())
+                            );
+                            startActivity(intent);
+                            return;
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                                intent.setData(Uri.parse("package:" + getPackageName()));
+                                startActivity(intent);
+                            }
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Overlay/Battery settings warning: " + t.getMessage());
+                    }
+                });
+            }
         }, "AndroidBLE");
+
+        // Bridge native Camera2 + AudioRecord frames from BackgroundStreamService to WebView PeerJS
+        BackgroundStreamService.setFrameListener(new BackgroundStreamService.FrameListener() {
+            @Override
+            public void onCameraFrame(final String base64Jpeg, final int rotationDeg, final boolean isFront) {
+                if (webView == null || !camFrameBusy.compareAndSet(false, true)) return;
+                runOnUiThread(() -> {
+                    try {
+                        if (webView == null) {
+                            camFrameBusy.set(false);
+                            return;
+                        }
+                        String js = "window.__onNativeCameraFrame&&window.__onNativeCameraFrame('"
+                            + base64Jpeg + "'," + rotationDeg + "," + isFront + ");";
+                        webView.evaluateJavascript(js, value -> camFrameBusy.set(false));
+                    } catch (Throwable t) {
+                        camFrameBusy.set(false);
+                    }
+                });
+            }
+
+            @Override
+            public void onAudioPcm(final String base64Int16, final int sampleRate) {
+                if (webView == null || !audioChunkBusy.compareAndSet(false, true)) return;
+                runOnUiThread(() -> {
+                    try {
+                        if (webView == null) {
+                            audioChunkBusy.set(false);
+                            return;
+                        }
+                        String js = "window.__onNativeAudioPcm&&window.__onNativeAudioPcm('"
+                            + base64Int16 + "'," + sampleRate + ");";
+                        webView.evaluateJavascript(js, value -> audioChunkBusy.set(false));
+                    } catch (Throwable t) {
+                        audioChunkBusy.set(false);
+                    }
+                });
+            }
+        });
 
         webView.loadUrl("file:///android_asset/lovespouse_controller.html");
 
@@ -134,9 +222,25 @@ public class MainActivity extends Activity {
         checkAndRequestMandatoryPermissions();
     }
 
+    private void sendStreamServiceAction(String action, boolean frontCamera) {
+        try {
+            Intent svcIntent = new Intent(this, BackgroundStreamService.class);
+            svcIntent.setAction(action);
+            svcIntent.putExtra(BackgroundStreamService.EXTRA_FRONT_CAMERA, frontCamera);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svcIntent);
+            } else {
+                startService(svcIntent);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Stream action error (" + action + "): " + t.getMessage());
+        }
+    }
+
     private void startOrUpdateBackgroundService() {
         try {
             Intent svcIntent = new Intent(this, BackgroundStreamService.class);
+            svcIntent.setAction(BackgroundStreamService.ACTION_REFRESH_FOREGROUND);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 startForegroundService(svcIntent);
             } else {
@@ -199,6 +303,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        BackgroundStreamService.setFrameListener(null);
+        sendStreamServiceAction(BackgroundStreamService.ACTION_STOP_STREAM, false);
         try {
             if (wakeLock != null && wakeLock.isHeld()) {
                 wakeLock.release();
