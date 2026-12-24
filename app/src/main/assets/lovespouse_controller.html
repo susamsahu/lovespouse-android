@@ -2514,7 +2514,8 @@
             }
 
             // For Host: If camera/microphone track was terminated by Android OS while minimized, refresh and replace track
-            if (localHostMediaStream) {
+            // (Skip getUserMedia recovery when native Android Camera2 foreground service is active)
+            if (localHostMediaStream && !window.__nativeStreamActive) {
                 const vTracks = localHostMediaStream.getVideoTracks();
                 const aTracks = localHostMediaStream.getAudioTracks();
                 const vEnded = vTracks.length === 0 || vTracks[0].readyState === 'ended';
@@ -3701,9 +3702,185 @@ function startPreset(name, btnElement = null) {
 
     // -------------------------------------------------------------
     // Live Audio & Video Streaming Engine (One-Way: Host -> Partner)
+    // Uses Native Android Camera2 + AudioRecord foreground service when
+    // running inside the APK so camera & mic keep streaming when minimized
+    // (automatically paused on screen off by BackgroundStreamService).
     // -------------------------------------------------------------
+    window.__nativeStreamActive = false;
+    let nativeHostCanvas = null;
+    let nativeHostCtx = null;
+    let nativeHostImg = null;
+    let nativeHostDecoding = false;
+    let nativeHostVideoTrack = null;
+    let nativeAudioCtx = null;
+    let nativeAudioDest = null;
+    let nativeAudioNextTime = 0;
+
+    window.__onNativeCameraFrame = function(base64Jpeg, rotationDeg, isFront) {
+        if (!window.__nativeStreamActive || !nativeHostCanvas || !nativeHostCtx || nativeHostDecoding) return;
+        nativeHostDecoding = true;
+        if (!nativeHostImg) {
+            nativeHostImg = new Image();
+        }
+        nativeHostImg.onload = function() {
+            try {
+                const nw = nativeHostImg.naturalWidth || 480;
+                const nh = nativeHostImg.naturalHeight || 360;
+                const rot = ((rotationDeg || 0) % 360 + 360) % 360;
+                const cw = (rot === 90 || rot === 270) ? nh : nw;
+                const ch = (rot === 90 || rot === 270) ? nw : nh;
+                if (nativeHostCanvas.width !== cw || nativeHostCanvas.height !== ch) {
+                    nativeHostCanvas.width = cw;
+                    nativeHostCanvas.height = ch;
+                }
+                nativeHostCtx.save();
+                nativeHostCtx.clearRect(0, 0, cw, ch);
+                nativeHostCtx.translate(cw / 2, ch / 2);
+                if (isFront) {
+                    nativeHostCtx.scale(-1, 1);
+                }
+                nativeHostCtx.rotate((rot * Math.PI) / 180);
+                nativeHostCtx.drawImage(nativeHostImg, -nw / 2, -nh / 2, nw, nh);
+                nativeHostCtx.restore();
+
+                if (nativeHostVideoTrack && typeof nativeHostVideoTrack.requestFrame === "function") {
+                    nativeHostVideoTrack.requestFrame();
+                }
+            } catch (_) {}
+            nativeHostDecoding = false;
+        };
+        nativeHostImg.onerror = function() {
+            nativeHostDecoding = false;
+        };
+        nativeHostImg.src = "data:image/jpeg;base64," + base64Jpeg;
+    };
+
+    window.__onNativeAudioPcm = function(base64Int16, sampleRate) {
+        if (!window.__nativeStreamActive || !nativeAudioCtx || !nativeAudioDest) return;
+        try {
+            if (nativeAudioCtx.state === "suspended") {
+                nativeAudioCtx.resume().catch(() => {});
+            }
+            const bin = atob(base64Int16);
+            const sampleCount = Math.floor(bin.length / 2);
+            if (sampleCount <= 0) return;
+            const buf = nativeAudioCtx.createBuffer(1, sampleCount, sampleRate || 16000);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < sampleCount; i++) {
+                let s = (bin.charCodeAt(i * 2) & 0xff) | ((bin.charCodeAt(i * 2 + 1) & 0xff) << 8);
+                if (s >= 0x8000) s -= 0x10000;
+                ch[i] = s / 32768.0;
+            }
+            const src = nativeAudioCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(nativeAudioDest);
+            const now = nativeAudioCtx.currentTime;
+            if (nativeAudioNextTime < now || nativeAudioNextTime - now > 0.45) {
+                nativeAudioNextTime = now + 0.04;
+            }
+            src.start(nativeAudioNextTime);
+            nativeAudioNextTime += buf.duration;
+        } catch (_) {}
+    };
+
+    function startNativeAndroidHostStream() {
+        try {
+            if (!nativeHostCanvas) {
+                nativeHostCanvas = document.createElement("canvas");
+                nativeHostCanvas.width = 480;
+                nativeHostCanvas.height = 360;
+                nativeHostCanvas.style.display = "none";
+                document.body.appendChild(nativeHostCanvas);
+                nativeHostCtx = nativeHostCanvas.getContext("2d");
+            }
+            // Capture manually driven frames (falls back to 10fps if requestFrame unavailable)
+            let stream = null;
+            try {
+                stream = nativeHostCanvas.captureStream(0);
+            } catch (_) {
+                stream = nativeHostCanvas.captureStream(10);
+            }
+            nativeHostVideoTrack = stream.getVideoTracks()[0] || null;
+            if (nativeHostVideoTrack && typeof nativeHostVideoTrack.requestFrame !== "function") {
+                try { stream = nativeHostCanvas.captureStream(10); } catch (_) {}
+                nativeHostVideoTrack = stream.getVideoTracks()[0] || null;
+            }
+
+            // Fill initial dark frame so WebRTC SDP always negotiates video immediately
+            nativeHostCtx.fillStyle = "#000";
+            nativeHostCtx.fillRect(0, 0, nativeHostCanvas.width, nativeHostCanvas.height);
+            if (nativeHostVideoTrack && typeof nativeHostVideoTrack.requestFrame === "function") {
+                nativeHostVideoTrack.requestFrame();
+            }
+
+            // Prepare native PCM -> WebRTC audio destination track
+            try {
+                if (!nativeAudioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    nativeAudioCtx = new AudioCtx();
+                    nativeAudioDest = nativeAudioCtx.createMediaStreamDestination();
+                    nativeAudioNextTime = 0;
+                }
+                if (nativeAudioCtx.state === "suspended") {
+                    nativeAudioCtx.resume().catch(() => {});
+                }
+                nativeAudioDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+            } catch (ae) {
+                console.warn("[NativeStream] Audio dest init warning:", ae);
+            }
+
+            window.__nativeStreamActive = true;
+            localHostMediaStream = stream;
+
+            const selfieVid = document.getElementById("hostSelfieVideo");
+            if (selfieVid) {
+                selfieVid.srcObject = localHostMediaStream;
+                selfieVid.style.transform = "none";
+                selfieVid.muted = true;
+                selfieVid.playsInline = true;
+                selfieVid.play().catch(() => {});
+            }
+            const selfieCard = document.getElementById("hostSelfieWindow");
+            if (selfieCard) {
+                const mirrorPref = localStorage.getItem("ls_show_camera_mirror") === "true";
+                selfieCard.style.display = mirrorPref ? "flex" : "none";
+            }
+
+            // Gently guide user to enable overlay once for strictest OEM background reliability
+            if (!window._overlayPromptedOnce && window.AndroidBLE.hasOverlayPermission && !window.AndroidBLE.hasOverlayPermission()) {
+                window._overlayPromptedOnce = true;
+                try {
+                    if (typeof showToast === "function") {
+                        showToast("Allow 'Display over other apps' so camera stays on when minimized.");
+                    }
+                    setTimeout(() => {
+                        try { window.AndroidBLE.requestOverlayAndBatteryPermissions(); } catch (_) {}
+                    }, 900);
+                } catch (_) {}
+            }
+
+            const wantFront = (currentFacingMode || "user") !== "environment";
+            window.AndroidBLE.startNativeStream(wantFront);
+            log("📡 Background Camera2 + Mic stream active (pauses when screen off)", "tx");
+            return localHostMediaStream;
+        } catch (err) {
+            console.warn("[NativeStream] Fallback to WebView getUserMedia:", err);
+            window.__nativeStreamActive = false;
+            return null;
+        }
+    }
+
     async function startHostMediaStream() {
-        // 1. If we already have an active stream with both live video AND audio, reuse it!
+        // 1. If running inside Android APK with native background Camera2 bridge, prefer it!
+        if (window.AndroidBLE && typeof window.AndroidBLE.isNativeStreamSupported === "function" && window.AndroidBLE.isNativeStreamSupported()) {
+            if (window.__nativeStreamActive && localHostMediaStream && localHostMediaStream.active) {
+                return localHostMediaStream;
+            }
+            const nativeStream = startNativeAndroidHostStream();
+            if (nativeStream) return nativeStream;
+        }
+
+        // 2. Web / PC / Fallback: If we already have an active stream with both live video AND audio, reuse it!
         if (localHostMediaStream && localHostMediaStream.active) {
             const vTracks = localHostMediaStream.getVideoTracks();
             const aTracks = localHostMediaStream.getAudioTracks();
@@ -3770,6 +3947,12 @@ function startPreset(name, btnElement = null) {
 
     async function flipHostCamera() {
         currentFacingMode = currentFacingMode === "user" ? "environment" : "user";
+        if (window.__nativeStreamActive && window.AndroidBLE && typeof window.AndroidBLE.switchNativeCamera === "function") {
+            const wantFront = currentFacingMode !== "environment";
+            window.AndroidBLE.switchNativeCamera(wantFront);
+            log(`🔄 Switched background camera to ${wantFront ? "Front" : "Rear"}`, "info");
+            return;
+        }
         if (localHostMediaStream) {
             localHostMediaStream.getTracks().forEach(t => t.stop());
             localHostMediaStream = null;
