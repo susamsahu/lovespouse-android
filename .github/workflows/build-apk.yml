@@ -14,6 +14,13 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
+    - name: Ensure Android SDK 34
+      run: |
+        SDKMANAGER="$(command -v sdkmanager || ls -d /usr/local/lib/android/sdk/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n1)"
+        echo "Using sdkmanager: $SDKMANAGER"
+        yes | "$SDKMANAGER" --licenses > /dev/null || true
+        "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
