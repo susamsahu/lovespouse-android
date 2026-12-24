@@ -14,6 +14,9 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
 
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
@@ -23,5 +26,5 @@ jobs:
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: LoveSpouse-v1.0-debug.apk
+        name: LoveSpouse-BG-Test-debug.apk
         path: app/build/outputs/apk/debug/app-debug.apk
